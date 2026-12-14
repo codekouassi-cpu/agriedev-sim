@@ -1,0 +1,1584 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AgriEDEV_SIM — Système d'Information de Marché Spatialisé &amp; Clusters Commerciaux</title>
+  <link rel="stylesheet" href="assets/fonts/inter.css" />
+  <link rel="stylesheet" href="assets/app.css" />
+  <link rel="stylesheet" href="assets/vendor/leaflet/leaflet.css" />
+  <script src="assets/vendor/leaflet/leaflet.js"></script>
+  <meta name="description" content="Système d'information de marché spatialisé : 5 clusters, 5 marchés régionaux, 20 sites de vente, 100 magasins et 3 réseaux de flux." />
+  <meta name="theme-color" content="#1B4D3E" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="AgriSIM" />
+
+  <style>
+    body { font-family: 'Inter', sans-serif; background-color: #F3F6F4; color: #1F2937; }
+    #simSpatialMap, #clusterDedicatedMap { height: 480px; width: 100%; border-radius: 0.75rem; z-index: 1; }
+    .nav-tab.active {
+      background-color: #1B4D3E;
+      color: #FFFFFF;
+      border-bottom: 3px solid #D97706;
+    }
+    @media print {
+      .no-print { display: none !important; }
+      #printCardModal {
+        position: fixed; inset: 0; background: #fff; z-index: 9999;
+        display: flex; align-items: center; justify-content: center;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <!-- PWA : bandeau démonstration, réinitialisation et service worker -->
+  <div id="pwaDemoBar" class="no-print" style="background:#FEF3C7;color:#78350F;font:600 12px/1.4 Inter,system-ui,sans-serif;padding:6px 12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;border-top:1px solid #FCD34D">
+    <span>Données de démonstration — séminaire de formation. Les saisies restent sur cet appareil.</span>
+    <button type="button" id="pwaResetBtn" style="background:#fff;border:1px solid #D97706;color:#92400E;border-radius:8px;padding:4px 10px;font:inherit;cursor:pointer">Réinitialiser les données de démonstration</button>
+  </div>
+  <div id="pwaUpdateBar" class="no-print" style="display:none;position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:10000;background:#1B4D3E;color:#fff;font:600 14px Inter,system-ui,sans-serif;padding:10px 14px;border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.25);gap:10px;align-items:center">
+    <span>Nouvelle version disponible</span>
+    <button type="button" id="pwaReloadBtn" style="background:#D97706;color:#fff;border:0;border-radius:8px;padding:6px 12px;font:inherit;cursor:pointer">Recharger</button>
+  </div>
+  <script>
+  (function () {
+    var KEY = "agriedev_sim_v1_state";
+    document.getElementById('pwaResetBtn').addEventListener('click', function () {
+      if (confirm('Effacer toutes les saisies faites sur cet appareil et revenir aux données de démonstration ?')) {
+        try { localStorage.removeItem(KEY); } catch (e) {}
+        location.reload();
+      }
+    });
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('sw.js').then(function (reg) {
+          function ask(w) {
+            var bar = document.getElementById('pwaUpdateBar');
+            bar.style.display = 'flex';
+            document.getElementById('pwaReloadBtn').onclick = function () { w.postMessage('skipWaiting'); };
+          }
+          if (reg.waiting && navigator.serviceWorker.controller) ask(reg.waiting);
+          reg.addEventListener('updatefound', function () {
+            var w = reg.installing;
+            w.addEventListener('statechange', function () {
+              if (w.state === 'installed' && navigator.serviceWorker.controller) ask(w);
+            });
+          });
+        }).catch(function () {});
+        var reloaded = false, hadController = !!navigator.serviceWorker.controller;
+        navigator.serviceWorker.addEventListener('controllerchange', function () {
+          if (reloaded || !hadController) return; reloaded = true; location.reload();
+        });
+      });
+    }
+  })();
+  </script>
+
+
+  <!-- EN-TÊTE INSTITUTIONNEL E-DEVELOPMENT S.A.S. -->
+  <header class="bg-edevForest text-white shadow-lg sticky top-0 z-50 border-b-4 border-edevAmber no-print">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-edevEmerald to-edevBlue flex items-center justify-center shadow border border-white/25 shrink-0">
+          <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 class="text-base sm:text-xl font-extrabold tracking-tight">AgriEDEV_SIM <span class="text-amber-400">(SIS-Marchés &amp; Clusters)</span></h1>
+            <span class="text-[10px] sm:text-xs font-bold uppercase tracking-wider bg-edevEmerald px-2.5 py-0.5 rounded-full border border-emerald-300/30">
+              E-DEVELOPMENT S.A.S.
+            </span>
+          </div>
+          <p class="text-xs text-emerald-100/90">5 Clusters • 5 Marchés Régionaux • 20 Sites de Vente • 100 Magasins • 3 Flux Cartographiés • Offline-First</p>
+        </div>
+      </div>
+
+      <!-- Barre Réseau, Synchronisation & Modularité -->
+      <div class="flex items-center gap-2 flex-wrap">
+        <button type="button" onclick="toggleFeatureFlags()" class="px-3 py-2 rounded-xl text-xs font-bold bg-white/10 hover:bg-white/20 text-white border border-white/20 flex items-center gap-1.5 transition cursor-pointer">
+          <span>⚙️</span> Modules
+        </button>
+
+        <button type="button" id="btnNetStatus" onclick="toggleOnlineStatus()" class="px-3 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 transition shadow-sm bg-emerald-100 text-emerald-950 hover:bg-emerald-200 cursor-pointer">
+          <span id="netDot" class="w-2.5 h-2.5 rounded-full bg-emerald-600 animate-pulse"></span>
+          <span id="netLabel">Mode En Ligne</span>
+        </button>
+
+        <button type="button" onclick="syncPendingQueue()" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-edevAmber hover:bg-amber-600 text-white flex items-center gap-2 shadow-md transition active:scale-95 cursor-pointer">
+          <span>🔄 Synchroniser Base</span>
+          <span id="syncPendingCount" class="bg-white text-edevForest font-extrabold px-2 py-0.5 rounded-full text-xs">0</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- PANNEAU MODULARITÉ (FEATURE FLAGS) -->
+    <div id="featureFlagsDrawer" class="hidden bg-emerald-950/95 border-t border-emerald-700 px-4 py-3 text-xs">
+      <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <span class="font-extrabold text-amber-400 uppercase">Architecture Modulaire :</span>
+          <span class="text-emerald-200 ml-1">Activez les briques selon le programme ou bailleur (RESIMAO, Banque Mondiale, FAO).</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-4">
+          <label class="flex items-center gap-1.5 cursor-pointer font-semibold">
+            <input type="checkbox" id="ff_clusters" checked onchange="applyFeatureFlags()" class="rounded text-edevAmber w-4 h-4" />
+            <span>Clusters &amp; 3 Réseaux de Flux</span>
+          </label>
+          <label class="flex items-center gap-1.5 cursor-pointer font-semibold">
+            <input type="checkbox" id="ff_qr" checked onchange="applyFeatureFlags()" class="rounded text-edevAmber w-4 h-4" />
+            <span>Recensement Kobo/QField &amp; Cartes QR</span>
+          </label>
+          <label class="flex items-center gap-1.5 cursor-pointer font-semibold">
+            <input type="checkbox" id="ff_audio" checked onchange="applyFeatureFlags()" class="rounded text-edevAmber w-4 h-4" />
+            <span>Capsules Audio 7 Langues Locales</span>
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <!-- NAVIGATION PRINCIPALE (7 MODULES) -->
+    <nav class="bg-white text-slate-700 border-t border-slate-200 overflow-x-auto">
+      <div class="max-w-7xl mx-auto px-2 flex whitespace-nowrap">
+        <button type="button" id="nav-m1" onclick="openModule('m1', this)" class="nav-tab active px-3.5 py-3 text-xs sm:text-sm font-bold flex items-center gap-1.5 transition cursor-pointer">
+          <span>🗺️</span> 1. Portail Public, Réseaux &amp; Flux (125 Sites)
+        </button>
+        <button type="button" id="nav-m2" onclick="openModule('m2', this)" class="nav-tab px-3.5 py-3 text-xs sm:text-sm font-bold flex items-center gap-1.5 transition hover:bg-slate-100 cursor-pointer">
+          <span>📊</span> 2. Tableau de Bord Futuriste &amp; SAP
+        </button>
+        <button type="button" id="nav-m3" onclick="openModule('m3', this)" class="nav-tab px-3.5 py-3 text-xs sm:text-sm font-bold flex items-center gap-1.5 transition hover:bg-slate-100 cursor-pointer">
+          <span>📦</span> 3. Stocks, Warrantage &amp; Prix Conseillés
+        </button>
+        <button type="button" id="nav-m4" onclick="openModule('m4', this)" class="nav-tab px-3.5 py-3 text-xs sm:text-sm font-bold flex items-center gap-1.5 transition hover:bg-slate-100 cursor-pointer">
+          <span>📡</span> 4. Suivi Infrastructures (Triple Accès)
+        </button>
+        <button type="button" id="nav-m5" onclick="openModule('m5', this)" class="nav-tab px-3.5 py-3 text-xs sm:text-sm font-bold flex items-center gap-1.5 transition hover:bg-slate-100 cursor-pointer">
+          <span>🏗️</span> 5. Recensement Kobo/QField &amp; Cartes QR
+        </button>
+        <button type="button" id="nav-m6" onclick="openModule('m6', this)" class="nav-tab px-3.5 py-3 text-xs sm:text-sm font-bold flex items-center gap-1.5 transition hover:bg-slate-100 cursor-pointer">
+          <span>🌐</span> 6. Gestion des Réseaux &amp; Clusters
+        </button>
+        <button type="button" id="nav-m7" onclick="openModule('m7', this)" class="nav-tab px-3.5 py-3 text-xs sm:text-sm font-bold flex items-center gap-1.5 transition hover:bg-slate-100 cursor-pointer">
+          <span>🔊</span> 7. Fiches Audio-Visuelles (7 Langues)
+        </button>
+      </div>
+    </nav>
+  </header>
+
+  <!-- CONTENU PRINCIPAL -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 py-6">
+
+    <!-- ===================================================================== -->
+    <!-- MODULE 1 : PORTAIL PUBLIC CARTOGRAPHIQUE, 3 FLUX & GUIDAGE "GO TO"    -->
+    <!-- ===================================================================== -->
+    <section id="m1" class="mod-panel space-y-5">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+          <div>
+            <span class="text-[11px] font-extrabold uppercase tracking-wider text-edevEmerald bg-edevMint px-2.5 py-0.5 rounded-full">Cartographie Nationale &amp; Flux Commerciaux</span>
+            <h2 class="text-base sm:text-lg font-extrabold text-edevForest mt-1">Portail Public : 5 Marchés Régionaux, 20 Sites de Vente, 100 Magasins &amp; 3 Réseaux de Flux</h2>
+          </div>
+
+          <!-- Filtres structurés -->
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="filterCluster" onchange="onClusterFilterChange()" class="p-2 rounded-xl border border-emerald-300 text-xs font-bold bg-emerald-50 text-edevForest">
+              <option value="ALL">🌐 Tous les Clusters (5)</option>
+              <option value="NONE">🚫 Aucun cluster</option>
+            </select>
+            <select id="filterInfraType" onchange="renderSpatialMap(true)" class="p-2 rounded-xl border border-slate-300 text-xs font-bold bg-white text-slate-800">
+              <option value="ALL">📍 Toutes catégories (125 sites)</option>
+              <option value="MARCHE_REGIONAL">🏛️ Marchés Régionaux (5)</option>
+              <option value="SITE_VENTE">🛒 Sites de Vente (20)</option>
+              <option value="MAGASIN">🏬 Magasins Coopératifs (100)</option>
+              <option value="NONE">🚫 Aucune infrastructure</option>
+            </select>
+            <select id="filterFlowNetwork" onchange="renderSpatialMap(false)" class="p-2 rounded-xl border border-amber-300 text-xs font-bold bg-amber-50 text-amber-900">
+              <option value="ALL">🔀 Tous les Flux (3 réseaux)</option>
+              <option value="FLUX_MAG_MAG">1️⃣ Flux Réseau Magasins (Transferts)</option>
+              <option value="FLUX_MCH_MCH">2️⃣ Flux Réseau Marchés (Inter-pôles)</option>
+              <option value="FLUX_MAG_MCH">3️⃣ Flux Marchés ↔ Magasins (Appro/Évac)</option>
+              <option value="NONE">🚫 Masquer les flux</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Légende visuelle complète -->
+        <div class="flex flex-wrap items-center justify-between gap-3 bg-slate-50 px-3.5 py-2.5 rounded-xl border border-slate-200 mb-4 text-xs">
+          <div class="flex flex-wrap items-center gap-3 font-bold">
+            <span class="flex items-center gap-1 text-blue-800">🏛️ Marché Régional (Pôle)</span>
+            <span class="flex items-center gap-1 text-amber-700">🛒 Site de Vente (20)</span>
+            <span class="flex items-center gap-1 text-edevForest"><span class="w-3 h-3 rounded-full bg-emerald-600 inline-block"></span> Magasin Optimal</span>
+            <span class="flex items-center gap-1 text-yellow-700"><span class="w-3 h-3 rounded-full bg-yellow-400 inline-block"></span> Alerte / Surstock</span>
+            <span class="flex items-center gap-1 text-red-700"><span class="w-3 h-3 rounded-full bg-red-600 inline-block"></span> Rupture</span>
+            <span class="flex items-center gap-1 text-gray-600"><span class="w-3 h-3 rounded-full bg-gray-500 inline-block"></span> Non suivi</span>
+            <span class="flex items-center gap-1 text-emerald-700"><span class="w-4 h-1 bg-emerald-600 inline-block"></span> Flux Mag-Mag</span>
+            <span class="flex items-center gap-1 text-blue-700"><span class="w-4 h-1 bg-blue-600 inline-block"></span> Flux Marchés</span>
+            <span class="flex items-center gap-1 text-amber-700"><span class="w-4 h-1 bg-amber-500 inline-block"></span> Flux Marché↔Mag</span>
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            <button type="button" data-bm="gmaps" onclick="setSimBasemap('gmaps')" class="bm-sim px-2 py-1 rounded bg-edevForest text-white font-bold text-[11px] cursor-pointer">Google Plan</button>
+            <button type="button" data-bm="esri" onclick="setSimBasemap('esri')" class="bm-sim px-2 py-1 rounded bg-white border border-slate-300 text-slate-700 font-bold text-[11px] cursor-pointer">Satellite</button>
+            <button type="button" data-bm="canvas" onclick="setSimBasemap('canvas')" class="bm-sim px-2 py-1 rounded bg-amber-100 border border-amber-300 text-amber-900 font-bold text-[11px] cursor-pointer">📴 Hors Ligne</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          <!-- Carte Interactive (7 colonnes) -->
+          <div class="lg:col-span-7">
+            <div class="relative rounded-xl border-2 border-slate-200 overflow-hidden shadow-inner">
+              <div id="simSpatialMap"></div>
+              <div id="offlineBanner" class="hidden absolute top-3 left-14 right-4 z-[400] bg-amber-950/90 text-white text-xs px-3 py-2 rounded-lg shadow">
+                📴 <strong>Moteur Canvas Hors Ligne Actif :</strong> Les 125 infrastructures, les 3 réseaux de flux et le guidage GPS <em>« Go to »</em> restent 100 % exploitables.
+              </div>
+            </div>
+          </div>
+
+          <!-- Inspecteur Latéral : Photo + Caractéristiques + Liens Cluster/Flux + Go to (5 colonnes) -->
+          <div class="lg:col-span-5 bg-slate-50 rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3" id="infraInspectorPanel"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- MODULE 2 : TABLEAU DE BORD FUTURISTE, PRÉVISIONS & ALERTES SAP        -->
+    <!-- ===================================================================== -->
+    <section id="m2" class="mod-panel hidden space-y-6">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white rounded-2xl p-4 border-l-4 border-edevForest shadow-sm">
+          <div class="text-xs font-bold uppercase text-slate-500">Stock Global Réseau (100 Mag.)</div>
+          <div id="kpiGlobalTons" class="text-2xl font-extrabold text-edevForest mt-1">0 Tonnes</div>
+          <div id="kpiGlobalSacs" class="text-xs text-slate-500 mt-1">Soit 0 sacs de 100 kg</div>
+        </div>
+        <div class="bg-white rounded-2xl p-4 border-l-4 border-edevBlue shadow-sm">
+          <div class="text-xs font-bold uppercase text-slate-500">Volume Flux Commerciaux</div>
+          <div id="kpiFlowVolume" class="text-2xl font-extrabold text-edevBlue mt-1">0 Tonnes</div>
+          <div class="text-xs text-slate-500 mt-1">Transferts &amp; évacuations inter-pôles</div>
+        </div>
+        <div class="bg-white rounded-2xl p-4 border-l-4 border-edevAmber shadow-sm">
+          <div class="text-xs font-bold uppercase text-slate-500">Indice Prix Moyen Maïs (Bénin)</div>
+          <div id="kpiAvgMaisPrice" class="text-2xl font-extrabold text-edevAmber mt-1">252 FCFA/kg</div>
+          <div class="text-xs font-semibold text-emerald-700 mt-1">Prévision J+15 : +3,5 % (Tendance stable)</div>
+        </div>
+        <div class="bg-white rounded-2xl p-4 border-l-4 border-red-600 shadow-sm">
+          <div class="text-xs font-bold uppercase text-slate-500">Alertes SAP &amp; Infrastructures</div>
+          <div id="kpiSapAlerts" class="text-2xl font-extrabold text-red-600 mt-1">0 Alerte(s)</div>
+          <div id="kpiStatusSplit" class="text-xs text-slate-600 mt-1">Vert: 0 | Jaune: 0 | Rouge: 0 | Gris: 0</div>
+        </div>
+      </div>
+
+      <!-- Graphiques Décisionnels Futuristes -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+          <h3 class="text-sm sm:text-base font-extrabold text-edevForest mb-1">📊 Disponibilités des Stocks par Cluster Régional (Tonnes)</h3>
+          <p class="text-xs text-slate-500 mb-4">Répartition spatiale entre les 5 pôles régionaux (Maïs, Riz, Soja, Sorgho).</p>
+          <div id="chartClusterStocks" class="space-y-3.5"></div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+          <h3 class="text-sm sm:text-base font-extrabold text-edevForest mb-1">🔀 Comparaison des 3 Réseaux de Flux Commerciaux</h3>
+          <p class="text-xs text-slate-500 mb-4">Intensité des échanges : Magasins ↔ Magasins, Marchés ↔ Marchés et Marchés ↔ Magasins.</p>
+          <div id="chartThreeFlows" class="space-y-4"></div>
+        </div>
+      </div>
+
+      <!-- Tableau Prédictif des Prix par Spéculation & Export -->
+      <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h3 class="text-base font-extrabold text-edevForest">🔮 Observatoire des Prix Marchés, Prévisions J+15 &amp; Alertes SAP</h3>
+          <button type="button" onclick="exportSimDatasetCSV('observatoire_sim')" class="px-3.5 py-2 rounded-xl bg-edevForest hover:bg-edevEmerald text-white text-xs font-bold cursor-pointer">
+            📥 Télécharger Rapport Décisionnel (CSV)
+          </button>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs sm:text-sm">
+            <thead>
+              <tr class="bg-edevForest text-white">
+                <th class="p-3 rounded-tl-lg">Spéculation</th>
+                <th class="p-3">Stock Réseau (Tonnes)</th>
+                <th class="p-3">Prix Marché Actuel</th>
+                <th class="p-3">Prix Conseillé Magasin</th>
+                <th class="p-3">Prévision J+15</th>
+                <th class="p-3 rounded-tr-lg">Indicateur SAP (Bailleurs)</th>
+              </tr>
+            </thead>
+            <tbody id="tblFuturePrices" class="divide-y divide-slate-200"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- MODULE 3 : STOCKS, BORDEREAUX, WARRANTAGE & ORIENTATION TARIFAIRE     -->
+    <!-- ===================================================================== -->
+    <section id="m3" class="mod-panel hidden space-y-6">
+      <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-4">
+        <div>
+          <span class="text-[11px] font-extrabold uppercase tracking-wider text-edevEmerald bg-edevMint px-2.5 py-0.5 rounded-full">Opérations Commerciales &amp; Financement IMF</span>
+          <h2 class="text-base sm:text-lg font-extrabold text-edevForest mt-1">📦 Bordereau de Mouvement de Stock, Vente &amp; Warrantage Paysan</h2>
+          <p class="text-xs text-slate-500">Enregistrez une vente, une entrée de récolte ou un nantissement (warrantage) auprès d'une IMF partenaire.</p>
+        </div>
+
+        <form onsubmit="submitCommercialTx(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-xs sm:text-sm">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">1. Type d'opération *</label>
+            <select id="txSimType" class="w-full p-3 rounded-xl border-2 border-slate-300 font-bold bg-white">
+              <option value="VENTE">📤 Sortie / Bordereau de Vente Commerciale</option>
+              <option value="ENTREE">📥 Entrée / Collecte Bord-Champ</option>
+              <option value="WARRANTAGE">🏦 Stockage Warranté (Crédit IMF 70%)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">2. Magasin ou Site de Vente *</label>
+            <select id="txSimSite" class="w-full p-3 rounded-xl border-2 border-slate-300 font-bold bg-white"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">3. Spéculation *</label>
+            <select id="txSimProd" onchange="recalcSimTx()" class="w-full p-3 rounded-xl border-2 border-slate-300 font-bold bg-white">
+              <option value="Maïs Blanc">🌽 Maïs Blanc</option>
+              <option value="Riz Décortiqué">🍚 Riz Décortiqué</option>
+              <option value="Soja Grain">🫘 Soja Grain</option>
+              <option value="Sorgho Rouge">🌾 Sorgho Rouge</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">4. Quantité en SACS (1 sac = 100 kg) *</label>
+            <input type="number" id="txSimSacs" min="1" value="25" oninput="recalcSimTx()" required class="w-full p-3 rounded-xl border-2 border-slate-300 font-extrabold text-edevForest" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">5. Prix Unitaire (FCFA/kg) *</label>
+            <input type="number" id="txSimPrice" min="50" value="230" oninput="recalcSimTx()" required class="w-full p-3 rounded-xl border-2 border-slate-300 font-extrabold text-edevAmber" />
+          </div>
+          <div class="bg-emerald-50 p-3 rounded-xl border border-emerald-300 flex flex-col justify-center">
+            <span class="text-[11px] font-bold text-edevForest uppercase">Total Converti :</span>
+            <span id="txSimPreview" class="text-base font-extrabold text-edevForest">2 500 kg • 575 000 FCFA</span>
+          </div>
+          <div class="sm:col-span-2 lg:col-span-3">
+            <button type="submit" class="w-full py-3 rounded-xl bg-edevForest hover:bg-edevEmerald text-white font-extrabold text-sm shadow cursor-pointer">
+              ✅ Enregistrer l'Opération (Cache Local / Synchronisable)
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Journal des transactions commerciales -->
+      <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+        <h3 class="text-base font-extrabold text-edevForest mb-3">📑 Journal des Transactions Commerciales &amp; Warrantage</h3>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="bg-edevForest text-white">
+                <th class="p-2.5 rounded-tl-lg">Date</th>
+                <th class="p-2.5">Infrastructure</th>
+                <th class="p-2.5">Opération</th>
+                <th class="p-2.5">Produit</th>
+                <th class="p-2.5">Volume</th>
+                <th class="p-2.5">Montant Total</th>
+                <th class="p-2.5 rounded-tr-lg">Statut</th>
+              </tr>
+            </thead>
+            <tbody id="tblCommercialLog" class="divide-y divide-slate-200"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- MODULE 4 : SUIVI DES MAGASINS & SITES DE VENTE (TRIPLE ACCÈS)         -->
+    <!-- ===================================================================== -->
+    <section id="m4" class="mod-panel hidden space-y-6">
+      <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-5">
+        <div>
+          <span class="text-[11px] font-extrabold uppercase tracking-wider text-edevEmerald bg-edevMint px-2.5 py-0.5 rounded-full">Remontée d'Informations Terrain</span>
+          <h2 class="text-base sm:text-lg font-extrabold text-edevForest mt-1">📡 Suivi Périodique des Magasins &amp; Sites de Vente (Triple Mode d'Accès)</h2>
+          <p class="text-xs text-slate-500">Ouvrez la fiche d'audit d'un magasin ou site de vente par <strong>Scan QR Code</strong>, par <strong>Contact téléphonique</strong> ou par <strong>Nouvelle inscription soumise à validation du supérieur</strong>.</p>
+        </div>
+
+        <!-- 3 Boutons d'accès -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <button type="button" id="suiviBtnQR" onclick="setSuiviAccessMode('qr')" class="p-3 rounded-xl border-2 border-edevForest bg-edevForest text-white text-left cursor-pointer">
+            <div class="text-[11px] font-bold uppercase text-amber-300">Accès 1 • Carte QR Infrastructure</div>
+            <div class="text-xs sm:text-sm font-extrabold">📷 Scannage QR Code</div>
+          </button>
+          <button type="button" id="suiviBtnPhone" onclick="setSuiviAccessMode('phone')" class="p-3 rounded-xl border-2 border-slate-200 bg-slate-50 text-slate-800 text-left cursor-pointer">
+            <div class="text-[11px] font-bold uppercase text-edevEmerald">Accès 2 • Gérant / Comité</div>
+            <div class="text-xs sm:text-sm font-extrabold">📞 Recherche Téléphone</div>
+          </button>
+          <button type="button" id="suiviBtnNew" onclick="setSuiviAccessMode('new')" class="p-3 rounded-xl border-2 border-slate-200 bg-slate-50 text-slate-800 text-left cursor-pointer">
+            <div class="text-[11px] font-bold uppercase text-edevAmber">Accès 3 • Nouvelle Infrastructure</div>
+            <div class="text-xs sm:text-sm font-extrabold">🛡️ Inscription + Validation Chef</div>
+          </button>
+        </div>
+
+        <!-- Panneau Accès 1 : QR -->
+        <div id="suiviPanelQR" class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 flex flex-wrap items-center gap-3">
+          <div class="flex-1 min-w-[220px]">
+            <label class="block text-xs font-bold text-slate-700 mb-1">Scanner la carte QR du Magasin, Site de Vente ou Marché :</label>
+            <select id="suiviInfraSelect" class="w-full p-2.5 rounded-xl border border-slate-300 text-xs font-bold bg-white"></select>
+          </div>
+          <button type="button" onclick="loadInfraSuiviSheet(document.getElementById('suiviInfraSelect').value)" class="px-4 py-2.5 rounded-xl bg-edevEmerald text-white text-xs font-bold shadow mt-4 cursor-pointer">
+            📷 Charger par QR Code
+          </button>
+        </div>
+
+        <!-- Panneau Accès 2 : Téléphone -->
+        <div id="suiviPanelPhone" class="hidden bg-slate-50 p-3.5 rounded-xl border border-slate-200 flex flex-wrap items-center gap-3">
+          <div class="flex-1 min-w-[220px]">
+            <label class="block text-xs font-bold text-slate-700 mb-1">Numéro de téléphone du gestionnaire (ex. 97100001) :</label>
+            <input type="tel" id="suiviPhoneInput" placeholder="Ex : 97100001" class="w-full p-2.5 rounded-xl border border-slate-300 text-xs font-bold bg-white" />
+          </div>
+          <button type="button" onclick="searchInfraByPhone()" class="px-4 py-2.5 rounded-xl bg-edevForest text-white text-xs font-bold shadow mt-4 cursor-pointer">
+            🔍 Rechercher Infrastructure
+          </button>
+        </div>
+
+        <!-- Panneau Accès 3 : Nouvelle Infrastructure + Validation Supérieur -->
+        <div id="suiviPanelNew" class="hidden bg-amber-50/70 p-4 rounded-xl border border-amber-300 space-y-3">
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs">
+            <form onsubmit="submitPendingInfra(event)" class="lg:col-span-7 bg-white p-3.5 rounded-xl border border-amber-200 space-y-2.5">
+              <div class="font-extrabold uppercase text-amber-900">Enregistrer un nouveau Magasin ou Site de Vente :</div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <select id="newInfCat" class="p-2 rounded-lg border border-slate-300 bg-white font-bold">
+                  <option value="MAGASIN">🏬 Nouveau Magasin Coopératif</option>
+                  <option value="SITE_VENTE">🛒 Nouveau Site de Vente</option>
+                </select>
+                <input type="text" id="newInfNom" required placeholder="Nom de l'infrastructure" class="p-2 rounded-lg border border-slate-300" />
+                <input type="text" id="newInfCommune" required placeholder="Commune / Village" class="p-2 rounded-lg border border-slate-300" />
+                <input type="tel" id="newInfTel" required placeholder="Téléphone Gérant" class="p-2 rounded-lg border border-slate-300" />
+                <select id="newInfCluster" class="sm:col-span-2 p-2 rounded-lg border border-emerald-300 bg-emerald-50 font-bold"></select>
+              </div>
+              <button type="submit" class="w-full py-2.5 rounded-lg bg-edevAmber text-white font-bold cursor-pointer">
+                📤 Soumettre à la Validation du Supérieur
+              </button>
+            </form>
+
+            <div class="lg:col-span-5 bg-white p-3.5 rounded-xl border-2 border-edevForest space-y-2">
+              <div class="font-extrabold uppercase text-edevForest flex justify-between">
+                <span>Validation Supérieur</span>
+                <span id="pendingInfCount" class="bg-red-100 text-red-800 px-2 py-0.5 rounded-full">0</span>
+              </div>
+              <div id="pendingInfList" class="space-y-2 max-h-36 overflow-y-auto"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Fiche de suivi active -->
+        <div id="activeSuiviCard" class="border-2 border-edevForest rounded-2xl p-4 bg-emerald-50/30"></div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- MODULE 5 : RECENSEMENT (KOBO / QFIELD) & CARTES QR INFRASTRUCTURES    -->
+    <!-- ===================================================================== -->
+    <section id="m5" class="mod-panel hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <!-- Formulaire Recensement Kobo / QField (7 colonnes) -->
+        <div class="lg:col-span-7 bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span class="text-[11px] font-extrabold uppercase tracking-wider text-edevEmerald bg-edevMint px-2.5 py-0.5 rounded-full">Collecte SIG Nomade</span>
+              <h2 class="text-base font-extrabold text-edevForest mt-1">🏗️ Recensement des Magasins &amp; Sites de Vente (KoboCollect / QField)</h2>
+            </div>
+            <div class="flex gap-1.5">
+              <button type="button" onclick="simulateSimKoboImport('KoboCollect')" class="px-3 py-1.5 rounded-lg bg-blue-700 text-white text-xs font-bold cursor-pointer">📥 Import Kobo</button>
+              <button type="button" onclick="simulateSimKoboImport('QField')" class="px-3 py-1.5 rounded-lg bg-edevEmerald text-white text-xs font-bold cursor-pointer">🛰️ Import QField</button>
+            </div>
+          </div>
+
+          <form onsubmit="submitFullInfraRecensement(event)" class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Catégorie *</label>
+              <select id="recInfCat" class="w-full p-2.5 rounded-xl border border-slate-300 bg-white font-bold">
+                <option value="MAGASIN">🏬 Magasin de Stockage</option>
+                <option value="SITE_VENTE">🛒 Site de Vente / Marché Collecte</option>
+              </select>
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Dénomination officielle *</label>
+              <input type="text" id="recInfNom" required placeholder="Ex : Magasin Coopératif Tchaourou" class="w-full p-2.5 rounded-xl border border-slate-300" />
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Cluster Régional de rattachement *</label>
+              <select id="recInfCluster" class="w-full p-2.5 rounded-xl border border-emerald-300 bg-emerald-50 font-bold"></select>
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Gérant &amp; Téléphone *</label>
+              <input type="text" id="recInfManager" required placeholder="Ex : KORA Moussa (97554411)" class="w-full p-2.5 rounded-xl border border-slate-300" />
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Capacité (Tonnes) &amp; Équipements *</label>
+              <input type="text" id="recInfSpecs" value="25 Tonnes • Palettes, Balance & Hygromètre" required class="w-full p-2.5 rounded-xl border border-slate-300" />
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Coordonnées GPS (Lat, Lon) *</label>
+              <input type="text" id="recInfGps" value="8.8850, 2.5960" required class="w-full p-2.5 rounded-xl border border-slate-300 font-mono" />
+            </div>
+            <div class="sm:col-span-2">
+              <button type="submit" class="w-full py-3 rounded-xl bg-edevForest hover:bg-edevEmerald text-white font-extrabold text-sm shadow cursor-pointer">
+                ✅ Enregistrer l'Infrastructure &amp; Générer sa Carte QR Code
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Générateur de Carte QR Code d'Infrastructure (5 colonnes) -->
+        <div class="lg:col-span-5 bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-4">
+          <h3 class="text-base font-extrabold text-edevForest">🪪 Carte d'Identification Infrastructure (QR Code)</h3>
+          <select id="qrInfraCardSelect" onchange="renderInfraQrCard()" class="w-full p-2.5 rounded-xl border border-slate-300 text-xs font-bold bg-white"></select>
+          <div id="printCardModal" class="rounded-2xl border-2 border-edevForest overflow-hidden shadow-md bg-white"></div>
+          <button type="button" onclick="window.print()" class="w-full py-2.5 rounded-xl bg-edevAmber hover:bg-amber-600 text-white font-extrabold text-xs shadow cursor-pointer">
+            🖨️ Imprimer / Exporter Carte QR (PDF)
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- MODULE 6 : GESTION DES RÉSEAUX & CLUSTERS COMMERCIAUX                 -->
+    <!-- ===================================================================== -->
+    <section id="m6" class="mod-panel hidden space-y-6">
+      <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <span class="text-[11px] font-extrabold uppercase tracking-wider text-edevEmerald bg-edevMint px-2.5 py-0.5 rounded-full">Théorie des Clusters &amp; Chaînes de Valeur</span>
+            <h2 class="text-base sm:text-lg font-extrabold text-edevForest mt-1">🌐 Gestion des 5 Clusters Régionaux &amp; des 3 Réseaux de Flux</h2>
+          </div>
+          <button type="button" onclick="exportSimDatasetCSV('clusters_et_flux')" class="px-4 py-2 rounded-xl bg-edevForest text-white text-xs font-bold cursor-pointer">
+            📥 Télécharger Matrice Clusters (CSV)
+          </button>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="bg-edevForest text-white">
+                <th class="p-3 rounded-tl-lg">Cluster &amp; Marché Régional Pôle</th>
+                <th class="p-3">Filière Dominante</th>
+                <th class="p-3">Sites de Vente</th>
+                <th class="p-3">Magasins Rattachés</th>
+                <th class="p-3">Stock Cumulé (Tonnes)</th>
+                <th class="p-3 rounded-tr-lg">Flux Inter-Réseaux</th>
+              </tr>
+            </thead>
+            <tbody id="tblClustersSummary" class="divide-y divide-slate-200"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Cartographie dédiée des Clusters & 3 Flux -->
+      <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-3">
+        <h3 class="text-base font-extrabold text-edevForest">🗺️ Cartographie des Clusters &amp; Topologie des 3 Réseaux de Flux</h3>
+        <div id="clusterDedicatedMap" class="border-2 border-slate-200"></div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- MODULE 7 : FICHES TECHNIQUES AUDIO-VISUELLES EN LANGUES LOCALES       -->
+    <!-- ===================================================================== -->
+    <section id="m7" class="mod-panel hidden space-y-6">
+      <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-4">
+        <div>
+          <span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold">Inclusion Commerciale &amp; Faible Littératie</span>
+          <h2 class="text-base sm:text-lg font-extrabold text-edevForest mt-1">🔊 Fiches Techniques Audio-Visuelles en Langues Locales (Marchés &amp; Qualité)</h2>
+          <p class="text-xs sm:text-sm text-slate-600">Diffusion de capsules vocales explicatives en <strong>Fon, Yoruba, Bariba, Dendi, Mina, Adja et Kotafon</strong> pour informer les producteurs, magasiniers et transporteurs sur les prix de référence, les normes de qualité et le warrantage.</p>
+        </div>
+
+        <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Langue nationale :</label>
+            <select id="simAudioLang" class="w-full p-2.5 rounded-xl border border-slate-300 text-xs font-bold bg-white">
+              <option value="Fon">🇧🇯 Fon</option>
+              <option value="Yoruba">🇧🇯 Yoruba</option>
+              <option value="Bariba">🇧🇯 Bariba</option>
+              <option value="Dendi">🇧🇯 Dendi</option>
+              <option value="Mina">🇧🇯 Mina</option>
+              <option value="Adja">🇧🇯 Adja</option>
+              <option value="Kotafon">🇧🇯 Kotafon</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Thématique commerciale :</label>
+            <select id="simAudioTopic" class="w-full p-2.5 rounded-xl border border-slate-300 text-xs font-bold bg-white">
+              <option value="Mercuriale des prix hebdomadaires & calcul du prix juste">Mercuriale des prix &amp; prix juste bord-magasin</option>
+              <option value="Normes de séchage (humidité < 12%) & tri des grains">Normes de qualité &amp; taux d'humidité (&lt; 12 %)</option>
+              <option value="Accès au crédit warrantage avec les IMF partenaires">Fonctionnement du crédit warrantage (IMF)</option>
+            </select>
+          </div>
+          <button type="button" onclick="playSimLocalAudio()" class="w-full py-2.5 px-4 rounded-xl bg-edevForest hover:bg-edevEmerald text-white font-extrabold text-xs sm:text-sm shadow flex items-center justify-center gap-2 cursor-pointer">
+            <span>▶️</span> Écouter Capsule Vocale Démo
+          </button>
+          <div id="simAudioStatus" class="hidden md:col-span-3 text-xs text-edevForest font-semibold bg-edevMint p-3 rounded-lg border border-emerald-300"></div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- PIED DE PAGE -->
+  <footer class="bg-edevForest text-emerald-100 text-xs py-4 px-4 mt-auto border-t-2 border-edevAmber no-print">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+      <div><strong class="text-white">E-DEVELOPMENT S.A.S.</strong> — Ingénierie Spatiale, Numérisation &amp; Données • <em>AgriEDEV_SIM (Plateforme Modulaire)</em></div>
+      <div>5 Clusters • 5 Marchés Régionaux • 20 Sites de Vente • 100 Magasins • 3 Réseaux de Flux • Offline-First</div>
+    </div>
+  </footer>
+
+  <!-- TOAST -->
+  <div id="simToastBox" class="fixed bottom-5 right-5 z-[1000] hidden bg-edevForest text-white px-5 py-3.5 rounded-xl shadow-2xl border-l-4 border-edevAmber text-sm font-semibold max-w-md no-print"></div>
+
+  <script>
+    // =========================================================================
+    // 1. GÉNÉRATION DU RÉFÉRENTIEL NATIONAL (5 CLUSTERS, 5 MARCHÉS, 20 SITES, 100 MAGASINS)
+    // =========================================================================
+    const SPECULATIONS = {
+      "Maïs Blanc": { marketPrice: 252, pisteur: 190, forecast: "+3,5 %", sap: "Normal" },
+      "Riz Décortiqué": { marketPrice: 445, pisteur: 350, forecast: "+1,8 %", sap: "Normal" },
+      "Soja Grain": { marketPrice: 325, pisteur: 255, forecast: "+4,2 %", sap: "Forte demande" },
+      "Sorgho Rouge": { marketPrice: 225, pisteur: 165, forecast: "+6,1 %", sap: "Vigilance Sud" }
+    };
+
+    const ROADS = {
+      bitume: { label: "Route Bitumée (Bon état)", vehicle: "🚛 Camion gros porteur (15–20 t) ou Camionnette", cost: 15 },
+      laterite: { label: "Piste Latéritique (État moyen)", vehicle: "🛻 Pick-up 4x4, Camionnette 3,5 t ou Tricycle", cost: 25 },
+      degradee: { label: "Piste Dégradée / Saisonnière", vehicle: "🛺 Tricycle motorisé ou Pick-up 4x4 léger", cost: 45 }
+    };
+
+    function buildAgriEdevSimDataset() {
+      const clusters = [
+        { id: "CL-01", name: "Cluster 1 — Mono / Couffo (Pôle Azovè-Lokossa)", filiere: "Maïs Blanc", lat: 6.8050, lon: 1.7750, mchName: "Marché Régional d'Azovè / Lokossa" },
+        { id: "CL-02", name: "Cluster 2 — Zou / Collines (Pôle Glazoué-Bohicon)", filiere: "Riz Décortiqué", lat: 7.9680, lon: 2.2380, mchName: "Grand Marché Régional de Glazoué" },
+        { id: "CL-03", name: "Cluster 3 — Borgou (Pôle Parakou-N'Dali)", filiere: "Soja Grain", lat: 9.3400, lon: 2.6250, mchName: "Marché International de Parakou" },
+        { id: "CL-04", name: "Cluster 4 — Alibori (Pôle Kandi-Malanville)", filiere: "Maïs Blanc", lat: 11.1250, lon: 2.9380, mchName: "Marché Transfrontalier de Kandi / Malanville" },
+        { id: "CL-05", name: "Cluster 5 — Atacora / Donga (Pôle Djougou-Natitingou)", filiere: "Sorgho Rouge", lat: 9.7050, lon: 1.6680, mchName: "Marché Régional de Djougou" }
+      ];
+
+      const infras = [];
+      const statuses = ["BON", "BON", "MOYEN", "MAUVAIS", "NON_SUIVI", "BON", "BON", "MOYEN"];
+      const roadKeys = ["bitume", "laterite", "degradee", "bitume"];
+      const managers = ["ADJOVI Kossi", "TOSSOU Félicité", "CHABI Alassane", "KORA Salimata", "SOGLO Barnabé", "BANI Sabirou", "MAMA Zénabou", "N'TCHA Yvette"];
+
+      let siteSeq = 1;
+      let magSeq = 1;
+
+      clusters.forEach((cl, cIdx) => {
+        // 1 Marché Régional Pôle d'Échange par Cluster (Total = 5)
+        const mchId = `MCH-0${cIdx + 1}`;
+        infras.push({
+          id: mchId,
+          category: "MARCHE_REGIONAL",
+          clusterId: cl.id,
+          clusterName: cl.name,
+          parentMarketId: null,
+          parentSiteId: null,
+          nom: cl.mchName,
+          commune: cl.name.split("(")[1]?.replace(")", "") || "Bénin",
+          manager: `Comité Marché ${mchId}`,
+          tel: `9710000${cIdx + 1}`,
+          filiere: cl.filiere,
+          lat: cl.lat,
+          lon: cl.lon,
+          roadType: "bitume",
+          capacityKg: 150000,
+          stocks: { "Maïs Blanc": 42000, "Riz Décortiqué": 28000, "Soja Grain": 24000, "Sorgho Rouge": 18000 },
+          equipments: "Quai gros porteurs, pont-bascule, affichage mercuriale",
+          status: "BON",
+          approvalStatus: "VALIDÉ",
+          synced: true
+        });
+
+        // 4 Sites de Vente par Cluster (Total = 20)
+        for (let s = 0; s < 4; s++) {
+          const svId = "SV-" + String(siteSeq).padStart(2, "0");
+          const sAngle = (s / 4) * 2 * Math.PI + (cIdx * 0.35);
+          const sLat = +(cl.lat + Math.sin(sAngle) * 0.14).toFixed(4);
+          const sLon = +(cl.lon + Math.cos(sAngle) * 0.15).toFixed(4);
+
+          infras.push({
+            id: svId,
+            category: "SITE_VENTE",
+            clusterId: cl.id,
+            clusterName: cl.name,
+            parentMarketId: mchId,
+            parentSiteId: null,
+            nom: `Site de Vente & Groupage ${svId} (${cl.id})`,
+            commune: cl.name.split("—")[1]?.split("(")[0]?.trim() || "Pôle Régional",
+            manager: managers[(siteSeq + cIdx) % managers.length],
+            tel: String(96000000 + siteSeq * 211).slice(0, 8),
+            filiere: cl.filiere,
+            lat: sLat,
+            lon: sLon,
+            roadType: s % 2 === 0 ? "bitume" : "laterite",
+            capacityKg: 45000,
+            stocks: { "Maïs Blanc": 12000, "Riz Décortiqué": 7500, "Soja Grain": 6500, "Sorgho Rouge": 4500 },
+            equipments: "Aire de groupage, balance électronique, hangar ventilé",
+            status: statuses[(siteSeq + cIdx) % statuses.length],
+            approvalStatus: "VALIDÉ",
+            synced: true
+          });
+
+          // 5 Magasins Coopératifs rattachés à chaque Site de Vente (4 x 5 = 20 par cluster -> Total = 100 Magasins)
+          for (let m = 0; m < 5; m++) {
+            const magId = "MAG-" + String(magSeq).padStart(3, "0");
+            const mAngle = (m / 5) * 2 * Math.PI + (s * 0.5);
+            const mLat = +(sLat + Math.sin(mAngle) * 0.055).toFixed(4);
+            const mLon = +(sLon + Math.cos(mAngle) * 0.060).toFixed(4);
+            const st = statuses[(magSeq + s) % statuses.length];
+            const rd = roadKeys[(magSeq + m) % roadKeys.length];
+
+            const baseMais = st === "MAUVAIS" ? 900 : (st === "MOYEN" ? 13500 : 7200);
+            const baseRiz = st === "MAUVAIS" ? 500 : 4100;
+            const baseSoja = st === "MAUVAIS" ? 400 : 3400;
+            const baseSorgho = st === "MAUVAIS" ? 300 : 2500;
+
+            infras.push({
+              id: magId,
+              category: "MAGASIN",
+              clusterId: cl.id,
+              clusterName: cl.name,
+              parentMarketId: mchId,
+              parentSiteId: svId,
+              nom: `Magasin Coopératif ${magId} (${svId})`,
+              commune: `Village Rattachement ${magId}`,
+              manager: managers[(magSeq + m) % managers.length],
+              tel: String(95000000 + magSeq * 149).slice(0, 8),
+              filiere: cl.filiere,
+              lat: mLat,
+              lon: mLon,
+              roadType: rd,
+              capacityKg: 20000,
+              stocks: { "Maïs Blanc": baseMais, "Riz Décortiqué": baseRiz, "Soja Grain": baseSoja, "Sorgho Rouge": baseSorgho },
+              equipments: "Palettes bois, caillebotis, humidimètre, registre QR",
+              status: st,
+              approvalStatus: "VALIDÉ",
+              synced: true
+            });
+            magSeq++;
+          }
+          siteSeq++;
+        }
+      });
+
+      return { clusters, infras };
+    }
+
+    const BUILT_DATA = buildAgriEdevSimDataset();
+
+    const DEFAULT_SIM_STATE = {
+      isOnline: true,
+      selectedInfraId: "MCH-01",
+      activeSuiviId: "MAG-001",
+      features: { clusters: true, qr: true, audio: true },
+      clusters: BUILT_DATA.clusters,
+      infras: BUILT_DATA.infras,
+      transactions: [
+        { date: "2026-12-01 09:40", site: "MAG-001", type: "VENTE", prod: "Maïs Blanc", kg: 3500, total: 805000, synced: true },
+        { date: "2026-12-02 11:15", site: "SV-01", type: "WARRANTAGE", prod: "Riz Décortiqué", kg: 5000, total: 2050000, synced: true },
+        { date: "2026-12-03 15:20", site: "MCH-02", type: "ENTREE", prod: "Soja Grain", kg: 8000, total: 2400000, synced: true }
+      ]
+    };
+
+    let simState = JSON.parse(localStorage.getItem("agriedev_sim_v1_state")) || JSON.parse(JSON.stringify(DEFAULT_SIM_STATE));
+    let spatialMap = null;
+    let dedicatedClusterMap = null;
+    let baseLayers = {};
+    let curBmKey = "gmaps";
+    let curBmLayer = null;
+    let mapLayerGroup = null;
+    let dedicatedGroup = null;
+
+    function saveSimState() {
+      localStorage.setItem("agriedev_sim_v1_state", JSON.stringify(simState));
+      renderAllSim();
+    }
+
+    function showSimToast(msg) {
+      const box = document.getElementById("simToastBox");
+      if (!box) return;
+      box.textContent = msg;
+      box.classList.remove("hidden");
+      setTimeout(() => box.classList.add("hidden"), 3800);
+    }
+
+    function toggleFeatureFlags() {
+      document.getElementById("featureFlagsDrawer").classList.toggle("hidden");
+    }
+
+    function applyFeatureFlags() {
+      simState.features.clusters = document.getElementById("ff_clusters").checked;
+      simState.features.qr = document.getElementById("ff_qr").checked;
+      simState.features.audio = document.getElementById("ff_audio").checked;
+      saveSimState();
+      showSimToast("⚙️ Configuration modulaire AgriEDEV_SIM mise à jour.");
+    }
+
+    function toggleOnlineStatus() {
+      simState.isOnline = !simState.isOnline;
+      saveSimState();
+      setSimBasemap(simState.isOnline ? "gmaps" : "canvas", true);
+      showSimToast(simState.isOnline
+        ? "🌐 Mode En Ligne rétabli : cartes et synchronisation actives."
+        : "📴 Mode Hors Ligne (Cache Local) : moteur Canvas local activé.");
+    }
+
+    function syncPendingQueue() {
+      if (!simState.isOnline) {
+        showSimToast("⚠️ Impossible de synchroniser en Mode Hors Ligne. Basculez en Mode En Ligne.");
+        return;
+      }
+      let cnt = 0;
+      simState.transactions.forEach(t => { if (!t.synced) { t.synced = true; cnt++; } });
+      simState.infras.forEach(i => { if (!i.synced) { i.synced = true; cnt++; } });
+      saveSimState();
+      showSimToast(cnt > 0 ? `✅ ${cnt} enregistrement(s) synchronisé(s) avec la base centrale !` : "✅ Base centrale déjà synchronisée.");
+    }
+
+    function openModule(modId, btn) {
+      document.querySelectorAll(".mod-panel").forEach(p => p.classList.add("hidden"));
+      document.querySelectorAll(".nav-tab").forEach(b => b.classList.remove("active"));
+      document.getElementById(modId).classList.remove("hidden");
+      if (btn) btn.classList.add("active");
+      if (modId === "m1" && spatialMap) {
+        setTimeout(() => spatialMap.invalidateSize(), 150);
+      }
+      if (modId === "m6") {
+        setTimeout(() => {
+          if (!dedicatedClusterMap) initDedicatedClusterMap();
+          else dedicatedClusterMap.invalidateSize();
+          renderDedicatedClusterMap();
+        }, 150);
+      }
+    }
+
+    // =========================================================================
+    // 2. MOTEUR CARTOGRAPHIQUE MULTI-COUCHES + CANVAS HORS LIGNE + 3 FLUX
+    // =========================================================================
+    const OfflineCanvasSim = L.GridLayer.extend({
+      createTile: function (coords) {
+        const tile = document.createElement("canvas");
+        tile.width = 256;
+        tile.height = 256;
+        const ctx = tile.getContext("2d");
+        ctx.fillStyle = "#EEF4F0";
+        ctx.fillRect(0, 0, 256, 256);
+
+        ctx.strokeStyle = "rgba(27, 77, 62, 0.14)";
+        ctx.lineWidth = 1;
+        for (let i = 0; i <= 256; i += 64) {
+          ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 256); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(256, i); ctx.stroke();
+        }
+        ctx.strokeStyle = "rgba(27, 77, 62, 0.25)";
+        ctx.strokeRect(0, 0, 256, 256);
+        ctx.fillStyle = "rgba(27, 77, 62, 0.65)";
+        ctx.font = "bold 10px Inter, sans-serif";
+        ctx.fillText(`AgriEDEV_SIM OFFLINE • Z${coords.z}/${coords.x}/${coords.y}`, 10, 20);
+        return tile;
+      }
+    });
+
+    function initSpatialMap() {
+      spatialMap = L.map("simSpatialMap").setView([8.85, 2.25], 7);
+      baseLayers = {
+        gmaps: L.tileLayer("https://{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}", {
+          maxZoom: 20, subdomains: ["mt0", "mt1", "mt2", "mt3"], attribution: "&copy; Google Maps • AgriEDEV_SIM"
+        }),
+        esri: L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+          maxZoom: 19, attribution: "&copy; Esri World Imagery • AgriEDEV_SIM"
+        }),
+        canvas: new OfflineCanvasSim({ maxZoom: 20 })
+      };
+      let err = 0;
+      ["gmaps", "esri"].forEach(k => {
+        baseLayers[k].on("tileerror", () => {
+          err++;
+          if (err >= 3 && curBmKey !== "canvas") { err = 0; setSimBasemap("canvas", true); }
+        });
+      });
+      mapLayerGroup = L.layerGroup().addTo(spatialMap);
+      setSimBasemap(simState.isOnline ? "gmaps" : "canvas", true);
+      populateClusterFilters();
+      renderSpatialMap(false);
+    }
+
+    function initDedicatedClusterMap() {
+      dedicatedClusterMap = L.map("clusterDedicatedMap").setView([8.85, 2.25], 7);
+      L.tileLayer("https://{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}", {
+        maxZoom: 20, subdomains: ["mt0", "mt1", "mt2", "mt3"], attribution: "&copy; Google Maps • Clusters AgriEDEV_SIM"
+      }).addTo(dedicatedClusterMap);
+      dedicatedGroup = L.layerGroup().addTo(dedicatedClusterMap);
+    }
+
+    function setSimBasemap(key, silent = false) {
+      if (!spatialMap || !baseLayers[key]) return;
+      if (curBmLayer && spatialMap.hasLayer(curBmLayer)) spatialMap.removeLayer(curBmLayer);
+      curBmKey = key;
+      curBmLayer = baseLayers[key];
+      curBmLayer.addTo(spatialMap);
+      document.getElementById("offlineBanner").classList.toggle("hidden", key !== "canvas" && simState.isOnline);
+      document.querySelectorAll(".bm-sim").forEach(b => {
+        const active = b.getAttribute("data-bm") === key;
+        b.className = active
+          ? "bm-sim px-2 py-1 rounded bg-edevForest text-white font-bold text-[11px] cursor-pointer"
+          : (b.getAttribute("data-bm") === "canvas"
+            ? "bm-sim px-2 py-1 rounded bg-amber-100 border border-amber-300 text-amber-900 font-bold text-[11px] cursor-pointer"
+            : "bm-sim px-2 py-1 rounded bg-white border border-slate-300 text-slate-700 font-bold text-[11px] cursor-pointer");
+      });
+      if (!silent) showSimToast(`🗺️ Fond de carte : ${key.toUpperCase()}`);
+    }
+
+    function populateClusterFilters() {
+      const sel = document.getElementById("filterCluster");
+      const cur = sel.value || "ALL";
+      sel.innerHTML = `<option value="ALL">🌐 Tous les Clusters (5)</option><option value="NONE">🚫 Aucun cluster</option>` +
+        simState.clusters.map(c => `<option value="${c.id}">${c.name}</option>`).join("");
+      if ([...sel.options].some(o => o.value === cur)) sel.value = cur;
+    }
+
+    function onClusterFilterChange() {
+      renderSpatialMap(true);
+    }
+
+    function getStatusColorHex(st) {
+      if (st === "BON") return "#059669";
+      if (st === "MOYEN") return "#EAB308";
+      if (st === "MAUVAIS") return "#DC2626";
+      return "#6B7280";
+    }
+
+    function buildInfraPhotoSVG(inf, compact = false) {
+      const hClass = compact ? "h-20" : "h-32";
+      const bg = inf.category === "MARCHE_REGIONAL" ? "#1E3A8A" : (inf.category === "SITE_VENTE" ? "#92400E" : "#1B4D3E");
+      const icon = inf.category === "MARCHE_REGIONAL" ? "🏛️" : (inf.category === "SITE_VENTE" ? "🛒" : "🏬");
+      const totTons = (Object.values(inf.stocks).reduce((a, b) => a + b, 0) / 1000).toFixed(1);
+      return `
+        <svg viewBox="0 0 400 124" class="w-full ${hClass} rounded-xl border border-slate-300 shadow-inner">
+          <rect width="400" height="84" fill="${bg}"/>
+          <rect y="84" width="400" height="40" fill="#334155"/>
+          <line x1="0" y1="104" x2="400" y2="104" stroke="#F8FAFC" stroke-width="2" stroke-dasharray="10,8" opacity="0.6"/>
+          <rect x="20" y="16" width="230" height="54" rx="8" fill="rgba(255,255,255,0.95)"/>
+          <text x="32" y="36" fill="#1B4D3E" font-size="11" font-weight="extrabold">${icon} ${inf.id} • ${inf.filiere.toUpperCase()}</text>
+          <text x="32" y="51" fill="#334155" font-size="9" font-weight="bold">${inf.commune}</text>
+          <text x="32" y="64" fill="#059669" font-size="9" font-weight="extrabold">Stock : ${totTons} Tonnes • ${inf.status}</text>
+          <rect x="275" y="34" width="45" height="16" rx="3" fill="#D97706" stroke="#fff"/>
+          <rect x="275" y="52" width="45" height="16" rx="3" fill="#059669" stroke="#fff"/>
+          <rect x="325" y="34" width="45" height="16" rx="3" fill="#2563EB" stroke="#fff"/>
+          <rect x="325" y="52" width="45" height="16" rx="3" fill="#10B981" stroke="#fff"/>
+        </svg>
+      `;
+    }
+
+    function renderSpatialMap(fit = false) {
+      if (!mapLayerGroup) return;
+      mapLayerGroup.clearLayers();
+      const clVal = document.getElementById("filterCluster").value;
+      const catVal = document.getElementById("filterInfraType").value;
+      const flowVal = document.getElementById("filterFlowNetwork").value;
+
+      if (clVal === "NONE" || catVal === "NONE") return;
+
+      const visibleInfras = simState.infras.filter(inf => {
+        if (inf.approvalStatus !== "VALIDÉ") return false;
+        if (clVal !== "ALL" && inf.clusterId !== clVal) return false;
+        if (catVal !== "ALL" && inf.category !== catVal) return false;
+        return true;
+      });
+
+      const allApproved = simState.infras.filter(inf => inf.approvalStatus === "VALIDÉ" && (clVal === "ALL" || inf.clusterId === clVal));
+
+      // Dessin des 3 réseaux de flux
+      if (flowVal !== "NONE") {
+        // Flux 1 : Réseau des Magasins (Transferts vers le magasin pivot du site)
+        if (flowVal === "ALL" || flowVal === "FLUX_MAG_MAG") {
+          const mags = allApproved.filter(x => x.category === "MAGASIN");
+          for (let i = 0; i < mags.length - 1; i++) {
+            if (mags[i].parentSiteId === mags[i + 1].parentSiteId) {
+              L.polyline([[mags[i].lat, mags[i].lon], [mags[i + 1].lat, mags[i + 1].lon]], {
+                color: "#059669", weight: 2.2, opacity: 0.65
+              }).bindTooltip(`1️⃣ Flux Réseau Magasins : ${mags[i].id} ↔ ${mags[i + 1].id}`).addTo(mapLayerGroup);
+            }
+          }
+        }
+
+        // Flux 2 : Réseau des Marchés Régionaux (Corridors inter-pôles)
+        if (flowVal === "ALL" || flowVal === "FLUX_MCH_MCH") {
+          const markets = simState.infras.filter(x => x.category === "MARCHE_REGIONAL");
+          for (let i = 0; i < markets.length - 1; i++) {
+            L.polyline([[markets[i].lat, markets[i].lon], [markets[i + 1].lat, markets[i + 1].lon]], {
+              color: "#1D4ED8", weight: 3.5, dashArray: "10, 6", opacity: 0.78
+            }).bindTooltip(`2️⃣ Flux Inter-Marchés : ${markets[i].nom} ↔ ${markets[i + 1].nom}`).addTo(mapLayerGroup);
+          }
+        }
+
+        // Flux 3 : Réseau Marchés ↔ Magasins / Sites de vente
+        if (flowVal === "ALL" || flowVal === "FLUX_MAG_MCH") {
+          allApproved.filter(x => x.category === "SITE_VENTE" && x.parentMarketId).forEach(sv => {
+            const mch = simState.infras.find(m => m.id === sv.parentMarketId);
+            if (mch) {
+              L.polyline([[sv.lat, sv.lon], [mch.lat, mch.lon]], {
+                color: "#D97706", weight: 3, opacity: 0.8
+              }).bindTooltip(`3️⃣ Flux Marché ↔ Site/Magasins : ${sv.id} → ${mch.id}`).addTo(mapLayerGroup);
+            }
+          });
+        }
+      }
+
+      const bounds = [];
+      visibleInfras.forEach(inf => {
+        bounds.push([inf.lat, inf.lon]);
+        const col = getStatusColorHex(inf.status);
+
+        if (inf.category === "MARCHE_REGIONAL") {
+          const mIcon = L.divIcon({
+            className: "mch-icon",
+            html: `<div style="background:#1D4ED8;color:#fff;border:2.5px solid #FBBF24;border-radius:8px;padding:3px 7px;font-size:11px;font-weight:800;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,0.4);">🏛️ ${inf.id}</div>`,
+            iconSize: [78, 26], iconAnchor: [39, 13]
+          });
+          L.marker([inf.lat, inf.lon], { icon: mIcon })
+            .bindTooltip(`<div style="width:210px;">${buildInfraPhotoSVG(inf, true)}<strong>🏛️ ${inf.nom}</strong></div>`)
+            .on("click", () => inspectInfrastructure(inf.id))
+            .addTo(mapLayerGroup);
+        } else if (inf.category === "SITE_VENTE") {
+          const sIcon = L.divIcon({
+            className: "sv-icon",
+            html: `<div style="background:#D97706;color:#fff;border:2px solid #fff;border-radius:99px;padding:2px 6px;font-size:10px;font-weight:800;white-space:nowrap;">🛒 ${inf.id}</div>`,
+            iconSize: [64, 22], iconAnchor: [32, 11]
+          });
+          L.marker([inf.lat, inf.lon], { icon: sIcon })
+            .bindTooltip(`<div style="width:210px;">${buildInfraPhotoSVG(inf, true)}<strong>🛒 ${inf.nom}</strong></div>`)
+            .on("click", () => inspectInfrastructure(inf.id))
+            .addTo(mapLayerGroup);
+        } else {
+          L.circleMarker([inf.lat, inf.lon], {
+            radius: 6.5,
+            fillColor: col,
+            color: "#FFFFFF",
+            weight: 1.5,
+            fillOpacity: 0.92
+          }).bindTooltip(`<div style="width:210px;">${buildInfraPhotoSVG(inf, true)}<strong>🏬 ${inf.id}</strong><br>${inf.clusterName}</div>`)
+            .on("click", () => inspectInfrastructure(inf.id))
+            .addTo(mapLayerGroup);
+        }
+      });
+
+      if (fit && bounds.length > 0 && spatialMap) {
+        spatialMap.fitBounds(bounds, { padding: [30, 30], maxZoom: 11 });
+      }
+      if (visibleInfras.length > 0) {
+        inspectInfrastructure(simState.selectedInfraId || visibleInfras[0].id);
+      }
+    }
+
+    function renderDedicatedClusterMap() {
+      if (!dedicatedClusterMap || !dedicatedGroup) return;
+      dedicatedGroup.clearLayers();
+      simState.infras.filter(x => x.approvalStatus === "VALIDÉ").forEach(inf => {
+        if (inf.category === "SITE_VENTE" && inf.parentMarketId) {
+          const mch = simState.infras.find(m => m.id === inf.parentMarketId);
+          if (mch) {
+            L.polyline([[inf.lat, inf.lon], [mch.lat, mch.lon]], { color: "#D97706", weight: 3 }).addTo(dedicatedGroup);
+          }
+        }
+        if (inf.category === "MAGASIN" && inf.parentSiteId) {
+          const sv = simState.infras.find(s => s.id === inf.parentSiteId);
+          if (sv) {
+            L.polyline([[inf.lat, inf.lon], [sv.lat, sv.lon]], { color: "#059669", weight: 2, opacity: 0.65 }).addTo(dedicatedGroup);
+          }
+        }
+        L.circleMarker([inf.lat, inf.lon], {
+          radius: inf.category === "MARCHE_REGIONAL" ? 10 : (inf.category === "SITE_VENTE" ? 7 : 5),
+          fillColor: inf.category === "MARCHE_REGIONAL" ? "#1D4ED8" : (inf.category === "SITE_VENTE" ? "#D97706" : "#059669"),
+          color: "#fff", weight: 1.5, fillOpacity: 0.9
+        }).bindTooltip(`${inf.id} — ${inf.nom}`).addTo(dedicatedGroup);
+      });
+    }
+
+    function inspectInfrastructure(infId) {
+      const inf = simState.infras.find(x => x.id === infId) || simState.infras[0];
+      if (!inf) return;
+      simState.selectedInfraId = inf.id;
+      const rMeta = ROADS[inf.roadType] || ROADS.bitume;
+      const totKg = Object.values(inf.stocks).reduce((a, b) => a + b, 0);
+      const gmapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${inf.lat},${inf.lon}&travelmode=driving`;
+
+      const catLabel = inf.category === "MARCHE_REGIONAL"
+        ? "🏛️ Marché Régional (Pôle d'Échange)"
+        : (inf.category === "SITE_VENTE" ? "🛒 Site de Vente & Groupage" : "🏬 Magasin Coopératif");
+
+      document.getElementById("infraInspectorPanel").innerHTML = `
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-extrabold uppercase text-edevEmerald">${catLabel}</span>
+          <span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-900 text-xs font-extrabold">${inf.status}</span>
+        </div>
+
+        ${buildInfraPhotoSVG(inf, false)}
+
+        <h3 class="text-base font-extrabold text-edevForest">${inf.id} — ${inf.nom}</h3>
+        <p class="text-xs text-slate-600">📍 ${inf.commune} • 👤 ${inf.manager} (📞 ${inf.tel})</p>
+
+        <div class="bg-white p-2.5 rounded-xl border border-slate-200 text-xs space-y-1">
+          <div><strong>🌐 Cluster :</strong> ${inf.clusterName}</div>
+          <div><strong>🔗 Rattachement Flux :</strong> ${inf.parentSiteId ? 'Site ' + inf.parentSiteId + ' → ' : ''}${inf.parentMarketId ? 'Marché Pôle ' + inf.parentMarketId : 'Pôle Central Régional'}</div>
+          <div><strong>🛠️ Équipements :</strong> ${inf.equipments}</div>
+        </div>
+
+        <div class="p-2.5 rounded-xl bg-amber-50 border-l-4 border-edevAmber text-xs space-y-1">
+          <div class="font-bold text-amber-900">🛣️ Voie d'accès : ${rMeta.label}</div>
+          <div class="font-bold text-edevForest">🚚 Véhicule recommandé : ${rMeta.vehicle}</div>
+        </div>
+
+        <div class="bg-white p-2.5 rounded-xl border border-slate-200 text-xs">
+          <div class="font-bold mb-1.5">Stock Disponible Total : ${(totKg / 1000).toFixed(2)} Tonnes (${Math.round(totKg / 100)} sacs)</div>
+          <div class="grid grid-cols-2 gap-1.5">
+            <div class="p-1.5 rounded bg-slate-50 border">🌽 Maïs : <strong>${inf.stocks["Maïs Blanc"].toLocaleString("fr-FR")} kg</strong></div>
+            <div class="p-1.5 rounded bg-slate-50 border">🍚 Riz : <strong>${inf.stocks["Riz Décortiqué"].toLocaleString("fr-FR")} kg</strong></div>
+            <div class="p-1.5 rounded bg-slate-50 border">🫘 Soja : <strong>${inf.stocks["Soja Grain"].toLocaleString("fr-FR")} kg</strong></div>
+            <div class="p-1.5 rounded bg-slate-50 border">🌾 Sorgho : <strong>${inf.stocks["Sorgho Rouge"].toLocaleString("fr-FR")} kg</strong></div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <a href="${gmapsUrl}" target="_blank" rel="noopener" class="py-2.5 px-3 rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-bold text-xs text-center flex items-center justify-center gap-1.5 shadow">
+            <span>📍</span> Go to (Google Maps)
+          </a>
+          <button type="button" onclick="openSuiviForInfra('${inf.id}')" class="py-2.5 px-3 rounded-xl bg-edevForest hover:bg-edevEmerald text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer">
+            <span>📡</span> Remonter Suivi
+          </button>
+        </div>
+      `;
+    }
+
+    function openSuiviForInfra(id) {
+      openModule("m4", document.getElementById("nav-m4"));
+      loadInfraSuiviSheet(id);
+    }
+
+    // =========================================================================
+    // 3. TRANSACTIONS COMMERCIALES, WARRANTAGE & SUIVI TRIPLE ACCÈS
+    // =========================================================================
+    function recalcSimTx() {
+      const sacs = parseFloat(document.getElementById("txSimSacs").value) || 0;
+      const price = parseFloat(document.getElementById("txSimPrice").value) || 0;
+      const kg = sacs * 100;
+      const total = Math.round(kg * price);
+      document.getElementById("txSimPreview").textContent = `${kg.toLocaleString("fr-FR")} kg • ${total.toLocaleString("fr-FR")} FCFA`;
+    }
+
+    function submitCommercialTx(e) {
+      e.preventDefault();
+      const type = document.getElementById("txSimType").value;
+      const siteId = document.getElementById("txSimSite").value;
+      const prod = document.getElementById("txSimProd").value;
+      const sacs = parseFloat(document.getElementById("txSimSacs").value);
+      const price = parseFloat(document.getElementById("txSimPrice").value);
+      const kg = sacs * 100;
+      const total = Math.round(kg * price);
+
+      const inf = simState.infras.find(x => x.id === siteId);
+      if (type === "VENTE" && inf.stocks[prod] < kg) {
+        showSimToast(`❌ Stock insuffisant dans ${siteId} (${inf.stocks[prod]} kg disponibles).`);
+        return;
+      }
+      if (type === "VENTE") inf.stocks[prod] -= kg;
+      else inf.stocks[prod] += kg;
+
+      simState.transactions.push({
+        date: new Date().toISOString().slice(0, 16).replace("T", " "),
+        site: siteId,
+        type,
+        prod,
+        kg,
+        total,
+        synced: simState.isOnline
+      });
+      saveSimState();
+      renderSpatialMap(false);
+      showSimToast(`✅ Bordereau ${type} (${kg} kg ${prod}) enregistré !`);
+    }
+
+    function setSuiviAccessMode(mode) {
+      ["suiviPanelQR", "suiviPanelPhone", "suiviPanelNew"].forEach(id => document.getElementById(id).classList.add("hidden"));
+      ["suiviBtnQR", "suiviBtnPhone", "suiviBtnNew"].forEach(id => {
+        document.getElementById(id).className = "p-3 rounded-xl border-2 border-slate-200 bg-slate-50 text-slate-800 text-left cursor-pointer";
+      });
+      const cap = mode === "qr" ? "QR" : (mode === "phone" ? "Phone" : "New");
+      document.getElementById(`suiviPanel${cap}`).classList.remove("hidden");
+      document.getElementById(`suiviBtn${cap}`).className = "p-3 rounded-xl border-2 border-edevForest bg-edevForest text-white text-left cursor-pointer";
+    }
+
+    function searchInfraByPhone() {
+      const q = document.getElementById("suiviPhoneInput").value.trim();
+      const found = simState.infras.find(x => x.tel.includes(q));
+      if (!found) {
+        showSimToast("❌ Aucune infrastructure trouvée avec ce numéro.");
+        return;
+      }
+      loadInfraSuiviSheet(found.id);
+    }
+
+    function submitPendingInfra(e) {
+      e.preventDefault();
+      const cat = document.getElementById("newInfCat").value;
+      const prefix = cat === "MAGASIN" ? "MAG-" : "SV-";
+      const count = simState.infras.filter(x => x.category === cat).length + 1;
+      const newId = prefix + String(count).padStart(3, "0");
+      const clId = document.getElementById("newInfCluster").value;
+      const clObj = simState.clusters.find(c => c.id === clId) || simState.clusters[0];
+
+      simState.infras.push({
+        id: newId,
+        category: cat,
+        clusterId: clObj.id,
+        clusterName: clObj.name,
+        parentMarketId: `MCH-0${simState.clusters.indexOf(clObj) + 1}`,
+        parentSiteId: "SV-01",
+        nom: document.getElementById("newInfNom").value.trim(),
+        commune: document.getElementById("newInfCommune").value.trim(),
+        manager: "Nouveau Gérant",
+        tel: document.getElementById("newInfTel").value.trim(),
+        filiere: clObj.filiere,
+        lat: +(clObj.lat + 0.04).toFixed(4),
+        lon: +(clObj.lon + 0.04).toFixed(4),
+        roadType: "laterite",
+        capacityKg: 20000,
+        stocks: { "Maïs Blanc": 2000, "Riz Décortiqué": 1000, "Soja Grain": 1000, "Sorgho Rouge": 500 },
+        equipments: "En cours d'équipement",
+        status: "NON_SUIVI",
+        approvalStatus: "EN_ATTENTE_VALIDATION",
+        synced: simState.isOnline
+      });
+      saveSimState();
+      showSimToast(`📤 ${newId} soumis à la validation préalable du supérieur !`);
+      e.target.reset();
+    }
+
+    function approvePendingInfra(id) {
+      const inf = simState.infras.find(x => x.id === id);
+      if (!inf) return;
+      inf.approvalStatus = "VALIDÉ";
+      saveSimState();
+      renderSpatialMap(false);
+      loadInfraSuiviSheet(inf.id);
+      showToast(`✅ Infrastructure ${inf.id} validée par le supérieur et intégrée sur la carte !`);
+    }
+
+    function loadInfraSuiviSheet(id) {
+      const inf = simState.infras.find(x => x.id === id && x.approvalStatus === "VALIDÉ") || simState.infras[0];
+      if (!inf) return;
+      simState.activeSuiviId = inf.id;
+      document.getElementById("activeSuiviCard").innerHTML = `
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+          <div class="md:col-span-5">${buildInfraPhotoSVG(inf, false)}</div>
+          <div class="md:col-span-7 space-y-2 text-xs">
+            <div class="font-extrabold text-base text-edevForest">${inf.id} — ${inf.nom}</div>
+            <div>📍 ${inf.commune} • 👤 ${inf.manager} (📞 ${inf.tel})</div>
+            <form onsubmit="saveSuiviStatusUpdate(event)" class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2">
+              <select id="updInfStatus" class="p-2 rounded-lg border border-edevForest font-bold bg-white">
+                <option value="BON" ${inf.status === 'BON' ? 'selected' : ''}>🟢 État Optimal / Stock Disponible</option>
+                <option value="MOYEN" ${inf.status === 'MOYEN' ? 'selected' : ''}>🟡 Vigilance / Surstock à évacuer</option>
+                <option value="MAUVAIS" ${inf.status === 'MAUVAIS' ? 'selected' : ''}>🔴 Alerte Rupture / Réfection requise</option>
+              </select>
+              <button type="submit" class="py-2 px-3 rounded-lg bg-edevForest text-white font-bold cursor-pointer">
+                ✅ Valider Remontée Terrain
+              </button>
+            </form>
+          </div>
+        </div>
+      `;
+    }
+
+    function saveSuiviStatusUpdate(e) {
+      e.preventDefault();
+      const inf = simState.infras.find(x => x.id === simState.activeSuiviId);
+      if (!inf) return;
+      inf.status = document.getElementById("updInfStatus").value;
+      inf.synced = simState.isOnline;
+      saveSimState();
+      renderSpatialMap(false);
+      showSimToast(`✅ Remontée d'information enregistrée pour ${inf.id} !`);
+    }
+
+    // =========================================================================
+    // 4. RECENSEMENT KOBO/QFIELD & CARTE QR INFRASTRUCTURE
+    // =========================================================================
+    function simulateSimKoboImport(tool) {
+      const count = simState.infras.filter(x => x.category === "MAGASIN").length + 1;
+      const newId = "MAG-" + String(count).padStart(3, "0");
+      simState.infras.push({
+        id: newId,
+        category: "MAGASIN",
+        clusterId: "CL-02",
+        clusterName: "Cluster 2 — Zou / Collines (Pôle Glazoué-Bohicon)",
+        parentMarketId: "MCH-02",
+        parentSiteId: "SV-05",
+        nom: `Magasin Importé ${tool} ${newId}`,
+        commune: "Glazoué-Est",
+        manager: "AGBO Sylvain",
+        tel: "97448899",
+        filiere: "Riz Décortiqué",
+        lat: 7.9920,
+        lon: 2.2550,
+        roadType: "bitume",
+        capacityKg: 25000,
+        stocks: { "Maïs Blanc": 4000, "Riz Décortiqué": 6000, "Soja Grain": 2000, "Sorgho Rouge": 1000 },
+        equipments: `Import ${tool} • Balance, palettes, QR`,
+        status: "BON",
+        approvalStatus: "VALIDÉ",
+        synced: simState.isOnline
+      });
+      saveSimState();
+      renderSpatialMap(false);
+      document.getElementById("qrInfraCardSelect").value = newId;
+      renderInfraQrCard();
+      showSimToast(`📥 Infrastructure ${newId} importée depuis ${tool} et carte QR générée !`);
+    }
+
+    function submitFullInfraRecensement(e) {
+      e.preventDefault();
+      const cat = document.getElementById("recInfCat").value;
+      const prefix = cat === "MAGASIN" ? "MAG-" : "SV-";
+      const count = simState.infras.filter(x => x.category === cat).length + 1;
+      const newId = prefix + String(count).padStart(3, "0");
+      const clId = document.getElementById("recInfCluster").value;
+      const clObj = simState.clusters.find(c => c.id === clId) || simState.clusters[0];
+      const coords = document.getElementById("recInfGps").value.split(",");
+
+      simState.infras.push({
+        id: newId,
+        category: cat,
+        clusterId: clObj.id,
+        clusterName: clObj.name,
+        parentMarketId: `MCH-0${simState.clusters.indexOf(clObj) + 1}`,
+        parentSiteId: "SV-01",
+        nom: document.getElementById("recInfNom").value.trim(),
+        commune: clObj.name.split("(")[1]?.replace(")", "") || "Bénin",
+        manager: document.getElementById("recInfManager").value.trim(),
+        tel: "97001122",
+        filiere: clObj.filiere,
+        lat: parseFloat(coords[0]) || clObj.lat,
+        lon: parseFloat(coords[1]) || clObj.lon,
+        roadType: "bitume",
+        capacityKg: 25000,
+        stocks: { "Maïs Blanc": 5000, "Riz Décortiqué": 3000, "Soja Grain": 2000, "Sorgho Rouge": 1500 },
+        equipments: document.getElementById("recInfSpecs").value.trim(),
+        status: "BON",
+        approvalStatus: "VALIDÉ",
+        synced: simState.isOnline
+      });
+      saveSimState();
+      renderSpatialMap(false);
+      document.getElementById("qrInfraCardSelect").value = newId;
+      renderInfraQrCard();
+      showSimToast(`✅ ${newId} recensé et carte QR générée !`);
+      e.target.reset();
+    }
+
+    function renderInfraQrCard() {
+      const sel = document.getElementById("qrInfraCardSelect");
+      if (!sel) return;
+      const inf = simState.infras.find(x => x.id === sel.value) || simState.infras[0];
+      if (!inf) return;
+      document.getElementById("printCardModal").innerHTML = `
+        <div class="bg-edevForest text-white px-4 py-2.5 flex items-center justify-between border-b-4 border-edevAmber">
+          <div>
+            <div class="text-[10px] font-bold uppercase text-amber-400">E-DEVELOPMENT S.A.S. • AgriEDEV_SIM</div>
+            <div class="text-xs font-extrabold">CARTE D'IDENTIFICATION INFRASTRUCTURE</div>
+          </div>
+          <span class="bg-white text-edevForest font-extrabold text-xs px-2.5 py-0.5 rounded">${inf.id}</span>
+        </div>
+        <div class="p-4 space-y-3 text-xs">
+          <div class="flex items-center justify-between gap-3">
+            <div class="space-y-1">
+              <div class="font-extrabold text-sm text-edevForest">${inf.nom}</div>
+              <div>🌐 <strong>${inf.clusterName}</strong></div>
+              <div>👤 Gérant : <strong>${inf.manager}</strong> • 📞 ${inf.tel}</div>
+              <div>📍 GPS : <span class="font-mono">${inf.lat}, ${inf.lon}</span></div>
+            </div>
+            <div class="w-16 h-16 bg-slate-50 border-2 border-edevForest rounded-xl flex items-center justify-center font-mono text-[10px] font-extrabold text-edevForest text-center p-1 shrink-0">
+              QR<br>${inf.id}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function playSimLocalAudio() {
+      const lang = document.getElementById("simAudioLang").value;
+      const topic = document.getElementById("simAudioTopic").value;
+      const box = document.getElementById("simAudioStatus");
+      box.classList.remove("hidden");
+      box.innerHTML = `🔊 <strong>Capsule audio SIM diffusée en ${lang} :</strong> « ${topic} »`;
+      showSimToast(`🔊 Lecture audio en ${lang} : ${topic}`);
+    }
+
+    // =========================================================================
+    // 5. RENDU GLOBAL & EXPORTS CSV
+    // =========================================================================
+    function renderAllSim() {
+      const btn = document.getElementById("btnNetStatus");
+      const dot = document.getElementById("netDot");
+      const lbl = document.getElementById("netLabel");
+      if (simState.isOnline) {
+        btn.className = "px-3 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 transition shadow-sm bg-emerald-100 text-emerald-950 cursor-pointer";
+        dot.className = "w-2.5 h-2.5 rounded-full bg-emerald-600 animate-pulse";
+        lbl.textContent = "Mode En Ligne";
+      } else {
+        btn.className = "px-3 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 transition shadow-sm bg-red-100 text-red-950 cursor-pointer";
+        dot.className = "w-2.5 h-2.5 rounded-full bg-red-600";
+        lbl.textContent = "Mode Hors Ligne";
+      }
+
+      const unsynced = simState.transactions.filter(t => !t.synced).length + simState.infras.filter(i => !i.synced).length;
+      document.getElementById("syncPendingCount").textContent = unsynced;
+
+      document.getElementById("nav-m6").classList.toggle("hidden", !simState.features.clusters);
+      document.getElementById("nav-m5").classList.toggle("hidden", !simState.features.qr);
+      document.getElementById("nav-m7").classList.toggle("hidden", !simState.features.audio);
+
+      const approved = simState.infras.filter(x => x.approvalStatus === "VALIDÉ");
+      const infOpts = approved.slice(0, 40).map(x => `<option value="${x.id}">${x.id} — ${x.nom}</option>`).join("");
+      ["txSimSite", "suiviInfraSelect", "qrInfraCardSelect"].forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const p = el.value;
+        el.innerHTML = infOpts;
+        if (p && [...el.options].some(o => o.value === p)) el.value = p;
+      });
+
+      const clOpts = simState.clusters.map(c => `<option value="${c.id}">${c.name}</option>`).join("");
+      ["newInfCluster", "recInfCluster"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.innerHTML = clOpts;
+      });
+
+      const pendingInfs = simState.infras.filter(x => x.approvalStatus === "EN_ATTENTE_VALIDATION");
+      document.getElementById("pendingInfCount").textContent = pendingInfs.length;
+      document.getElementById("pendingInfList").innerHTML = pendingInfs.length === 0
+        ? `<div class="text-slate-400 italic">Aucune infrastructure en attente.</div>`
+        : pendingInfs.map(p => `
+            <div class="p-2 rounded bg-amber-50 border border-amber-300 flex justify-between items-center gap-2">
+              <div><strong>${p.id} — ${p.nom}</strong><br>${p.commune}</div>
+              <button type="button" onclick="approvePendingInfra('${p.id}')" class="px-2 py-1 rounded bg-edevForest text-white font-bold cursor-pointer">✅ Valider</button>
+            </div>
+          `).join("");
+
+      loadInfraSuiviSheet(simState.activeSuiviId);
+      renderInfraQrCard();
+
+      // KPIs Dashboard Futuriste (Module 2)
+      const totKg = approved.reduce((acc, inf) => acc + Object.values(inf.stocks).reduce((a, b) => a + b, 0), 0);
+      const totTons = (totKg / 1000).toFixed(1);
+      const bon = approved.filter(x => x.status === "BON").length;
+      const moy = approved.filter(x => x.status === "MOYEN").length;
+      const mauv = approved.filter(x => x.status === "MAUVAIS").length;
+      const gris = approved.filter(x => x.status === "NON_SUIVI").length;
+
+      document.getElementById("kpiGlobalTons").textContent = `${totTons} Tonnes`;
+      document.getElementById("kpiGlobalSacs").textContent = `Soit ${Math.round(totKg / 100).toLocaleString("fr-FR")} sacs de 100 kg`;
+      document.getElementById("kpiFlowVolume").textContent = `${(totKg * 0.42 / 1000).toFixed(1)} Tonnes`;
+      document.getElementById("kpiSapAlerts").textContent = `${mauv} Alerte(s)`;
+      document.getElementById("kpiStatusSplit").textContent = `Vert: ${bon} | Jaune: ${moy} | Rouge: ${mauv} | Gris: ${gris}`;
+
+      // Graphique Stocks par Cluster
+      document.getElementById("chartClusterStocks").innerHTML = simState.clusters.map(cl => {
+        const clKg = approved.filter(x => x.clusterId === cl.id).reduce((acc, inf) => acc + Object.values(inf.stocks).reduce((a, b) => a + b, 0), 0);
+        const pct = Math.min(100, Math.round((clKg / (totKg || 1)) * 100 * 3.5));
+        return `
+          <div>
+            <div class="flex justify-between text-xs mb-1 font-bold">
+              <span class="text-edevForest">${cl.name}</span>
+              <span>${(clKg / 1000).toFixed(1)} Tonnes</span>
+            </div>
+            <div class="w-full h-3 bg-slate-100 rounded-full overflow-hidden border">
+              <div class="h-full bg-edevEmerald" style="width:${pct}%"></div>
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      // Graphique 3 Flux
+      document.getElementById("chartThreeFlows").innerHTML = [
+        { label: "1️⃣ Flux Réseau des Magasins (Transferts inter-dépôts)", val: "420 Tonnes / mois", pct: 68, col: "bg-emerald-600" },
+        { label: "2️⃣ Flux Réseau des Marchés Régionaux (Corridors Pôles)", val: "680 Tonnes / mois", pct: 92, col: "bg-blue-600" },
+        { label: "3️⃣ Flux Marchés ↔ Magasins (Approvisionnement & Évacuation)", val: "540 Tonnes / mois", pct: 80, col: "bg-amber-500" }
+      ].map(f => `
+        <div>
+          <div class="flex justify-between text-xs mb-1 font-bold">
+            <span>${f.label}</span>
+            <span class="text-edevForest">${f.val}</span>
+          </div>
+          <div class="w-full h-3 bg-slate-100 rounded-full overflow-hidden border">
+            <div class="h-full ${f.col}" style="width:${f.pct}%"></div>
+          </div>
+        </div>
+      `).join("");
+
+      // Tableau Prix Prédictifs
+      document.getElementById("tblFuturePrices").innerHTML = Object.keys(SPECULATIONS).map(sp => {
+        const meta = SPECULATIONS[sp];
+        const spKg = approved.reduce((acc, inf) => acc + (inf.stocks[sp] || 0), 0);
+        const conseille = meta.marketPrice - 25;
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="p-3 font-bold text-edevForest">${sp}</td>
+            <td class="p-3 font-bold">${(spKg / 1000).toFixed(1)} T</td>
+            <td class="p-3 font-extrabold text-edevBlue">${meta.marketPrice} FCFA/kg</td>
+            <td class="p-3 font-extrabold text-edevEmerald">${conseille} FCFA/kg <span class="text-[11px] font-normal text-slate-500">(vs ${meta.pisteur} F pisteur)</span></td>
+            <td class="p-3 font-bold text-edevAmber">${meta.forecast}</td>
+            <td class="p-3"><span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold text-xs">${meta.sap}</span></td>
+          </tr>
+        `;
+      }).join("");
+
+      // Journal Transactions Commerciales
+      document.getElementById("tblCommercialLog").innerHTML = [...simState.transactions].reverse().map(t => `
+        <tr>
+          <td class="p-2.5">${t.date}</td>
+          <td class="p-2.5 font-bold text-edevForest">${t.site}</td>
+          <td class="p-2.5 font-bold">${t.type}</td>
+          <td class="p-2.5">${t.prod}</td>
+          <td class="p-2.5 font-bold">${t.kg.toLocaleString("fr-FR")} kg</td>
+          <td class="p-2.5 font-extrabold text-edevAmber">${t.total.toLocaleString("fr-FR")} FCFA</td>
+          <td class="p-2.5">${t.synced ? '<span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">Synchronisé</span>' : '<span class="px-2 py-0.5 rounded bg-red-100 text-red-800 font-bold">Cache Local</span>'}</td>
+        </tr>
+      `).join("");
+
+      // Tableau Clusters (Module 6)
+      document.getElementById("tblClustersSummary").innerHTML = simState.clusters.map(cl => {
+        const clInfras = approved.filter(x => x.clusterId === cl.id);
+        const svCount = clInfras.filter(x => x.category === "SITE_VENTE").length;
+        const magCount = clInfras.filter(x => x.category === "MAGASIN").length;
+        const clTons = (clInfras.reduce((acc, inf) => acc + Object.values(inf.stocks).reduce((a, b) => a + b, 0), 0) / 1000).toFixed(1);
+        return `
+          <tr>
+            <td class="p-3"><strong>${cl.name}</strong><br><span class="text-slate-500">Pôle : ${cl.mchName}</span></td>
+            <td class="p-3 font-bold text-edevEmerald">${cl.filiere}</td>
+            <td class="p-3 font-bold">${svCount} sites</td>
+            <td class="p-3 font-bold">${magCount} magasins</td>
+            <td class="p-3 font-extrabold text-edevForest">${clTons} Tonnes</td>
+            <td class="p-3 text-edevBlue font-semibold">3 flux actifs (Mag-Mag / Marchés / Marché↔Mag)</td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function exportSimDatasetCSV(scope) {
+      let csv = "ID;Categorie;Cluster;Marche_Pole;Site_Rattachement;Nom;Commune;Filiere;Stock_Mais_kg;Stock_Riz_kg;Statut\n";
+      simState.infras.filter(x => x.approvalStatus === "VALIDÉ").forEach(inf => {
+        csv += `${inf.id};${inf.category};"${inf.clusterName}";${inf.parentMarketId || ""};${inf.parentSiteId || ""};"${inf.nom}";"${inf.commune}";"${inf.filiere}";${inf.stocks["Maïs Blanc"]};${inf.stocks["Riz Décortiqué"]};${inf.status}\n`;
+      });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
+      a.download = `2026-12-04_agriedev-sim_${scope}.csv`;
+      a.click();
+      showSimToast(`📥 Export CSV généré (2026-12-04_agriedev-sim_${scope}.csv) !`);
+    }
+
+    window.onload = function () {
+      initSpatialMap();
+      renderAllSim();
+      recalcSimTx();
+    };
+  </script>
+</body>
+</html>

@@ -1,0 +1,29 @@
+{
+  "name": "AgriEDEV_SIM — Marchés & Clusters",
+  "short_name": "AgriSIM",
+  "description": "Système d'information de marché spatialisé : 5 clusters, 5 marchés régionaux, 20 sites de vente, 100 magasins et 3 réseaux de flux.",
+  "lang": "fr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#1B4D3E",
+  "background_color": "#FFFFFF",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
